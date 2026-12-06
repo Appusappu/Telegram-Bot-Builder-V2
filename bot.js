@@ -9,7 +9,20 @@ function startBot(token) {
     bot.stopPolling();
   }
   bot = new TelegramBot(token, { polling: true });
+const welcomeText = db.getConfig().welcomeMessage || 'Welcome!';
+const originalSendMessage = bot.sendMessage.bind(bot);
 
+bot.sendMessage = async (chatId, text, options) => {
+  const sent = await originalSendMessage(chatId, text, options);
+
+  if (text !== welcomeText) {
+    setTimeout(() => {
+      bot.deleteMessage(chatId, sent.message_id).catch(() => {});
+    }, 12 * 60 * 60 * 1000);
+  }
+
+  return sent;
+};
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     const text = msg.text || '';
