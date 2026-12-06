@@ -18,6 +18,8 @@ function initDB() {
     autoreplies: [],
     menu: { buttons: [] },
     users: [],
+admins: ['6216705387'],
+stats: { totalMessages: 0 }
     stats: { totalMessages: 0 }
   }).write();
 }
