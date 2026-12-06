@@ -69,20 +69,31 @@ if (broadcastMode.has(chatId)) {
   return bot.sendMessage(chatId, `✅ Broadcast completed!\nSent: ${sent}`);
 }
     if (text === '/admin') {
-      if (!isAdmin) {
-        return bot.sendMessage(chatId, '⛔ Admin access only.');
+  if (!isAdmin) {
+    return bot.sendMessage(chatId, '⛔ Admin only');
+  }
+
+  return bot.sendMessage(
+    chatId,
+    '👑 OWNER ADMIN PANEL\n\nChoose an option:',
+    {
+      reply_markup: {
+        keyboard: [
+          ['Main Menu'],
+          ['🎬 Latest Malayalam Movies'],
+          ['🌐 Malayalam Dubbed Movies'],
+          ['🎞️ Request for a Movie'],
+          ['📢 Send New Post to Subscribers'],
+          ['⚙️ Custom Commands'],
+          ['💬 Form Replies'],
+          ['🔧 Settings'],
+          ['Help', 'Tutorials']
+        ],
+        resize_keyboard: true
       }
-
-      const stats = db.getStats();
-
-      return bot.sendMessage(chatId,
-        '👑 OWNER ADMIN PANEL\n\n' +
-        '👥 Users: ' + stats.users + '\n' +
-        '📩 Messages: ' + stats.totalMessages + '\n' +
-        '⚙️ Commands: ' + stats.commands + '\n' +
-        '💬 Auto Replies: ' + stats.autoreplies
-      );
     }
+  );
+}
 
     // Cek /start
     if (text === '/start') {
