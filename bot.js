@@ -45,6 +45,13 @@ bot.sendMessage = async (chatId, text, options) => {
       return;
     }
 
+if (text === '/help') {
+  await bot.sendMessage(chatId,
+    '🤖 Bot Help\n\n/start - Start bot\n/help - Show help\n\nUse custom commands to get more features.'
+  );
+  return;
+}
+
     // Cek commands
     const commands = db.getCommands();
     const matchedCmd = commands.find(cmd => cmd.command === text);
