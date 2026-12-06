@@ -38,6 +38,24 @@ bot.sendMessage = async (chatId, text, options) => {
       username: msg.from.username
     });
 
+    const isAdmin = String(userId) === '6216705387';
+
+    if (text === '/admin') {
+      if (!isAdmin) {
+        return bot.sendMessage(chatId, '⛔ Admin access only.');
+      }
+
+      const stats = db.getStats();
+
+      return bot.sendMessage(chatId,
+        '👑 OWNER ADMIN PANEL\n\n' +
+        '👥 Users: ' + stats.users + '\n' +
+        '📩 Messages: ' + stats.totalMessages + '\n' +
+        '⚙️ Commands: ' + stats.commands + '\n' +
+        '💬 Auto Replies: ' + stats.autoreplies
+      );
+    }
+
     // Cek /start
     if (text === '/start') {
       const config = db.getConfig();
