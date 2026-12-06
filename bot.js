@@ -24,6 +24,45 @@ bot.sendMessage = async (chatId, text, options) => {
   return sent;
 };
   const broadcastMode = new Set();
+  const menuEditorState = new Map();
+  const menuDrafts = new Map();
+
+  const editorKeyboard = {
+    keyboard: [
+      ['➕ Add Button', '✏️ Edit Button'],
+      ['🗑 Delete Button', '💾 Save Menu'],
+      ['↩️ Back']
+    ],
+    resize_keyboard: true
+  };
+
+  function getDraft(chatId) {
+    if (!menuDrafts.has(chatId)) {
+      const saved = db.getMenu() || { buttons: [] };
+      menuDrafts.set(chatId, JSON.parse(JSON.stringify(saved.buttons || [])));
+    }
+    return menuDrafts.get(chatId);
+  }
+
+  function buildUserKeyboard() {
+    const saved = db.getMenu() || { buttons: [] };
+    const rows = (saved.buttons || [])
+      .filter(row => Array.isArray(row) && row.length)
+      .map(row => row.map(button => button.text).filter(Boolean))
+      .filter(row => row.length);
+    return rows.length ? rows : [
+      ['🎬 Latest Malayalam Movies'],
+      ['🌐 Malayalam Dubbed Movies'],
+      ['🎞️ Request for a Movie'],
+      ['ℹ️ About']
+    ];
+  }
+
+  function showMenuEditor(chatId, message = '⚙️ Main Menu Editor\\nChoose an action:') {
+    menuEditorState.delete(chatId);
+    getDraft(chatId);
+    return bot.sendMessage(chatId, message, { reply_markup: editorKeyboard });
+  }
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     const text = msg.text || '';
@@ -40,6 +79,124 @@ bot.sendMessage = async (chatId, text, options) => {
     });
 
     const isAdmin = String(userId) === '6216705387';
+
+    // Telegram-based dynamic menu editor (owner only)
+    if (menuEditorState.has(chatId)) {
+      if (!isAdmin) {
+        menuEditorState.delete(chatId);
+        return bot.sendMessage(chatId, '⛔ Admin only');
+      }
+
+      const state = menuEditorState.get(chatId);
+      const draft = getDraft(chatId);
+
+      if (text === '↩️ Back' || text === '/cancel') {
+        menuEditorState.delete(chatId);
+        menuDrafts.delete(chatId);
+        return bot.sendMessage(chatId, 'Menu editor closed.', {
+          reply_markup: { keyboard: [['/admin']], resize_keyboard: true }
+        });
+      }
+
+      if (state.step === 'add_name') {
+        if (!text.trim()) return bot.sendMessage(chatId, 'Please send a button name.');
+        state.buttonText = text.trim();
+        state.step = 'add_response';
+        return bot.sendMessage(chatId, 'Now send the reply text for this button. Type /cancel to stop.');
+      }
+
+      if (state.step === 'add_response') {
+        const command = '/menu_' + Date.now();
+        db.addCommand({ command, response: text });
+        draft.push([{ text: state.buttonText, command }]);
+        menuEditorState.delete(chatId);
+        return showMenuEditor(chatId, '✅ Button added to draft. Press 💾 Save Menu to publish it.');
+      }
+
+      if (state.step === 'edit_select') {
+        const found = [];
+        draft.forEach((row, rowIndex) => row.forEach((button, buttonIndex) => {
+          if (button.text === text) found.push({ rowIndex, buttonIndex, button });
+        }));
+        if (!found.length) return bot.sendMessage(chatId, 'Choose one of the listed button names, or tap ↩️ Back.');
+        state.selected = found[0];
+        state.step = 'edit_name';
+        return bot.sendMessage(chatId, 'Send the new button name.');
+      }
+
+      if (state.step === 'edit_name') {
+        if (!text.trim()) return bot.sendMessage(chatId, 'Please send a button name.');
+        state.newText = text.trim();
+        state.step = 'edit_response';
+        return bot.sendMessage(chatId, 'Now send the new reply text for this button.');
+      }
+
+      if (state.step === 'edit_response') {
+        const { rowIndex, buttonIndex, button } = state.selected;
+        draft[rowIndex][buttonIndex].text = state.newText;
+        const commandItem = db.getCommands().find(item => item.command === button.command);
+        if (commandItem) db.updateCommand(commandItem.id, { response: text });
+        else db.addCommand({ command: button.command, response: text });
+        menuEditorState.delete(chatId);
+        return showMenuEditor(chatId, '✅ Button updated in draft. Press 💾 Save Menu to publish it.');
+      }
+
+      if (state.step === 'delete_select') {
+        let removed = false;
+        for (let r = 0; r < draft.length && !removed; r++) {
+          const index = draft[r].findIndex(button => button.text === text);
+          if (index !== -1) {
+            const [button] = draft[r].splice(index, 1);
+            if (!draft[r].length) draft.splice(r, 1);
+            const commandItem = db.getCommands().find(item => item.command === button.command);
+            if (commandItem) db.deleteCommand(commandItem.id);
+            removed = true;
+          }
+        }
+        menuEditorState.delete(chatId);
+        return showMenuEditor(chatId, removed ? '🗑 Button removed from draft. Press 💾 Save Menu to publish it.' : 'Button not found.');
+      }
+    }
+
+    if (isAdmin && text === '⚙️ Menu Editor') {
+      return showMenuEditor(chatId);
+    }
+
+    if (isAdmin && text === '➕ Add Button') {
+      getDraft(chatId);
+      menuEditorState.set(chatId, { step: 'add_name' });
+      return bot.sendMessage(chatId, 'Send the new button name. Type /cancel to stop.');
+    }
+
+    if (isAdmin && text === '✏️ Edit Button') {
+      const draft = getDraft(chatId);
+      const names = draft.flat().map(button => button.text);
+      if (!names.length) return showMenuEditor(chatId, 'No menu buttons yet. Choose ➕ Add Button first.');
+      menuEditorState.set(chatId, { step: 'edit_select' });
+      return bot.sendMessage(chatId, 'Choose the button to edit:', {
+        reply_markup: { keyboard: names.map(name => [{ text: name }]).concat([['↩️ Back']]), resize_keyboard: true }
+      });
+    }
+
+    if (isAdmin && text === '🗑 Delete Button') {
+      const draft = getDraft(chatId);
+      const names = draft.flat().map(button => button.text);
+      if (!names.length) return showMenuEditor(chatId, 'No menu buttons to delete.');
+      menuEditorState.set(chatId, { step: 'delete_select' });
+      return bot.sendMessage(chatId, 'Choose the button to delete:', {
+        reply_markup: { keyboard: names.map(name => [{ text: name }]).concat([['↩️ Back']]), resize_keyboard: true }
+      });
+    }
+
+    if (isAdmin && text === '💾 Save Menu') {
+      db.updateMenu({ buttons: getDraft(chatId) });
+      menuDrafts.delete(chatId);
+      menuEditorState.delete(chatId);
+      return bot.sendMessage(chatId, '✅ Menu saved! Users will see the updated buttons after /start.', {
+        reply_markup: { keyboard: [['⚙️ Menu Editor'], ['/admin']], resize_keyboard: true }
+      });
+    }
+
 if (text === '/broadcast') {
   if (!isAdmin) {
     return bot.sendMessage(chatId, '⛔ Admin only');
@@ -85,6 +242,7 @@ if (broadcastMode.has(chatId)) {
           ['🎞️ Request for a Movie'],
           ['📢 Send New Post to Subscribers'],
           ['⚙️ Custom Commands'],
+          ['⚙️ Menu Editor'],
           ['💬 Form Replies'],
           ['🔧 Settings'],
           ['Help', 'Tutorials']
@@ -104,12 +262,7 @@ if (broadcastMode.has(chatId)) {
     config.welcomeMessage || 'Welcome!',
     {
       reply_markup: {
-        keyboard: [
-          ['🎬 Latest Malayalam Movies'],
-          ['🌐 Malayalam Dubbed Movies'],
-          ['🎞️ Request for a Movie'],
-          ['ℹ️ About']
-        ],
+        keyboard: buildUserKeyboard(),
         resize_keyboard: true
       }
     }
