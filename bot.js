@@ -97,10 +97,24 @@ if (broadcastMode.has(chatId)) {
 
     // Cek /start
     if (text === '/start') {
-      const config = db.getConfig();
-      bot.sendMessage(chatId, config.welcomeMessage || 'Welcome!');
-      return;
+  const config = db.getConfig();
+
+  return bot.sendMessage(
+    chatId,
+    config.welcomeMessage || 'Welcome!',
+    {
+      reply_markup: {
+        keyboard: [
+          ['🎬 Latest Malayalam Movies'],
+          ['🌐 Malayalam Dubbed Movies'],
+          ['🎞️ Request for a Movie'],
+          ['ℹ️ About']
+        ],
+        resize_keyboard: true
+      }
     }
+  );
+}
 
 if (text === '/help') {
   await bot.sendMessage(chatId,
