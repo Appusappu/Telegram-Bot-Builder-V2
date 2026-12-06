@@ -23,6 +23,7 @@ bot.sendMessage = async (chatId, text, options) => {
 
   return sent;
 };
+  const broadcastMode = new Set();
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     const text = msg.text || '';
@@ -39,7 +40,34 @@ bot.sendMessage = async (chatId, text, options) => {
     });
 
     const isAdmin = String(userId) === '6216705387';
+if (text === '/broadcast') {
+  if (!isAdmin) {
+    return bot.sendMessage(chatId, '⛔ Admin only');
+  }
 
+  broadcastMode.add(chatId);
+  return bot.sendMessage(chatId, '📢 Send the message to broadcast. Type /cancel to stop.');
+}
+
+if (broadcastMode.has(chatId)) {
+  if (text === '/cancel') {
+    broadcastMode.delete(chatId);
+    return bot.sendMessage(chatId, '❌ Broadcast cancelled.');
+  }
+
+  broadcastMode.delete(chatId);
+  const users = db.getUsers();
+  let sent = 0;
+
+  for (const user of users) {
+    try {
+      await bot.copyMessage(user.id, chatId, msg.message_id);
+      sent++;
+    } catch (err) {}
+  }
+
+  return bot.sendMessage(chatId, `✅ Broadcast completed!\nSent: ${sent}`);
+}
     if (text === '/admin') {
       if (!isAdmin) {
         return bot.sendMessage(chatId, '⛔ Admin access only.');
