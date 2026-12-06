@@ -18,8 +18,14 @@ initDB();
 
 // Cek apakah bot token tersimpan, jika ya jalankan bot
 const config = getConfig();
-if (config && config.botToken) {
-  startBot(config.botToken);
+
+const token = process.env.BOT_TOKEN || config.botToken;
+
+if (token) {
+    startBot(token);
+    console.log('[BOT] Telegram bot started!');
+} else {
+    console.log('[BOT] BOT_TOKEN is missing!');
 }
 
 app.listen(PORT, '0.0.0.0', () => {
